@@ -6,9 +6,18 @@ import {
   type Witness, 
   type InsertWitness,
   type TranscriptEntry,
-  type FeedbackData
+  type FeedbackData,
+  users,
+  trialSessions,
+  witnesses
 } from "@shared/schema";
 import { randomUUID } from "crypto";
+import { neon } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-http";
+import { eq } from "drizzle-orm";
+
+const sql = neon(process.env.DATABASE_URL!);
+const db = drizzle(sql);
 
 export interface IStorage {
   // User methods
@@ -181,4 +190,137 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+export class DbStorage implements IStorage {
+  private initialized: Promise<void>;
+
+  constructor() {
+    this.initialized = this.initializeWitnesses();
+  }
+
+  private async initializeWitnesses(): Promise<void> {
+    try {
+      const existing = await db.select().from(witnesses).where(eq(witnesses.caseType, "Assault"));
+      
+      if (existing.length === 0) {
+        await db.insert(witnesses).values({
+          name: "Sarah Mitchell",
+          role: "Eyewitness to the incident",
+          personality: ["confident", "slightly_evasive"],
+          background: "I was walking home from work when I witnessed the altercation. I saw everything clearly from about 15 feet away.",
+          facts: {
+            timeLeft: "8:15 PM",
+            location: "Main Street",
+            distance: "approximately 15 feet",
+            lighting: "street was well-lit",
+            weather: "clear evening",
+            visibility: "clear line of sight",
+            certainty: "very certain about identification",
+            previousStatement: "gave statement to police same night"
+          },
+          caseType: "Assault"
+        });
+      }
+    } catch (error) {
+      console.error("Failed to initialize witnesses:", error);
+      throw error;
+    }
+  }
+
+  private async ensureInitialized(): Promise<void> {
+    await this.initialized;
+  }
+
+  // User methods
+  async getUser(id: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.id, id));
+    return result[0];
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.username, username));
+    return result[0];
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const result = await db.insert(users).values(insertUser).returning();
+    return result[0];
+  }
+
+  // Trial session methods
+  async createTrialSession(session: InsertTrialSession): Promise<TrialSession> {
+    const result = await db.insert(trialSessions).values({
+      ...session,
+      userId: session.userId || null,
+    }).returning();
+    return result[0];
+  }
+
+  async getTrialSession(id: string): Promise<TrialSession | undefined> {
+    const result = await db.select().from(trialSessions).where(eq(trialSessions.id, id));
+    return result[0];
+  }
+
+  async updateTrialSession(id: string, updates: Partial<TrialSession>): Promise<TrialSession | undefined> {
+    const result = await db.update(trialSessions)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(trialSessions.id, id))
+      .returning();
+    return result[0];
+  }
+
+  // Witness methods
+  async getWitnessByCase(caseType: string): Promise<Witness | undefined> {
+    await this.ensureInitialized();
+    const result = await db.select().from(witnesses).where(eq(witnesses.caseType, caseType));
+    return result[0];
+  }
+
+  async getAllWitnesses(): Promise<Witness[]> {
+    await this.ensureInitialized();
+    return await db.select().from(witnesses);
+  }
+
+  async createWitness(witness: InsertWitness): Promise<Witness> {
+    await this.ensureInitialized();
+    const result = await db.insert(witnesses).values({
+      ...witness,
+      personality: witness.personality || [],
+      facts: witness.facts || {}
+    }).returning();
+    return result[0];
+  }
+
+  // Transcript methods
+  async addTranscriptEntry(sessionId: string, entry: TranscriptEntry): Promise<void> {
+    const session = await this.getTrialSession(sessionId);
+    if (!session) return;
+
+    const transcript = Array.isArray(session.transcript) ? session.transcript as TranscriptEntry[] : [];
+    transcript.push(entry);
+
+    await this.updateTrialSession(sessionId, { transcript });
+  }
+
+  async getTranscript(sessionId: string): Promise<TranscriptEntry[]> {
+    const session = await this.getTrialSession(sessionId);
+    return Array.isArray(session?.transcript) ? session.transcript as TranscriptEntry[] : [];
+  }
+
+  // Feedback methods
+  async saveFeedback(sessionId: string, feedback: FeedbackData): Promise<void> {
+    await this.updateTrialSession(sessionId, { 
+      feedback,
+      score: feedback.metrics.persuasiveness.toString(),
+      skillRating: this.calculateSkillRating(feedback.metrics)
+    });
+  }
+
+  private calculateSkillRating(metrics: { persuasiveness: number }): string {
+    const score = metrics.persuasiveness;
+    if (score >= 90) return "Expert";
+    if (score >= 70) return "Skilled";
+    return "Novice";
+  }
+}
+
+export const storage = new DbStorage();
