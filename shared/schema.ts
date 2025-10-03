@@ -1,0 +1,100 @@
+import { sql } from "drizzle-orm";
+import { pgTable, text, varchar, jsonb, timestamp } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod";
+
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  username: text("username").notNull().unique(),
+  password: text("password").notNull(),
+});
+
+export const trialSessions = pgTable("trial_sessions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id),
+  jurisdiction: text("jurisdiction").notNull(),
+  caseType: text("case_type").notNull(),
+  role: text("role").notNull(),
+  trialType: text("trial_type").notNull(),
+  phase: text("phase").notNull(),
+  difficulty: text("difficulty").notNull(),
+  transcript: jsonb("transcript").notNull().default('[]'),
+  feedback: jsonb("feedback"),
+  score: text("score"),
+  skillRating: text("skill_rating"),
+  status: text("status").notNull().default('active'),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const witnesses = pgTable("witnesses", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  personality: jsonb("personality").notNull().default('[]'),
+  background: text("background").notNull(),
+  facts: jsonb("facts").notNull().default('{}'),
+  caseType: text("case_type").notNull(),
+});
+
+// Schemas
+export const insertUserSchema = createInsertSchema(users).pick({
+  username: true,
+  password: true,
+});
+
+export const insertTrialSessionSchema = createInsertSchema(trialSessions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertWitnessSchema = createInsertSchema(witnesses).omit({
+  id: true,
+});
+
+// Types
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type User = typeof users.$inferSelect;
+export type InsertTrialSession = z.infer<typeof insertTrialSessionSchema>;
+export type TrialSession = typeof trialSessions.$inferSelect;
+export type InsertWitness = z.infer<typeof insertWitnessSchema>;
+export type Witness = typeof witnesses.$inferSelect;
+
+// Trial-specific types
+export type TranscriptEntry = {
+  id: string;
+  speaker: 'prosecutor' | 'defense' | 'witness' | 'judge';
+  content: string;
+  timestamp: string;
+  objectionable?: boolean;
+  objectionGrounds?: string;
+  ruling?: 'sustained' | 'overruled';
+};
+
+export type ObjectionGrounds = 'hearsay' | 'leading' | 'relevance' | 'argumentative' | 'compound';
+
+export type TrialPhase = 'direct' | 'cross';
+
+export type WitnessPersonality = 'confident' | 'evasive' | 'emotional';
+
+export type PerformanceMetrics = {
+  objectionsCaught: number;
+  objectionsMissed: number;
+  sustained: number;
+  overruled: number;
+  persuasiveness: number;
+  totalQuestions: number;
+};
+
+export type FeedbackData = {
+  metrics: PerformanceMetrics;
+  strengths: string[];
+  weaknesses: string[];
+  tips: string[];
+  highlights: Array<{
+    transcriptId: string;
+    type: 'strength' | 'weakness';
+    reason: string;
+  }>;
+};
