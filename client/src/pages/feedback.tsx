@@ -18,6 +18,87 @@ export default function FeedbackPage() {
     initializeFromSession
   } = useTrial(sessionId);
 
+  const generateTextExport = () => {
+    if (!trialState.feedback || !trialState.witness || !trialState.session) return;
+    
+    const { metrics, strengths, weaknesses, tips, highlights = [] } = trialState.feedback;
+    
+    let exportText = `ERIN AI - TRIAL SIMULATION FEEDBACK REPORT\n`;
+    exportText += `${'='.repeat(50)}\n\n`;
+    
+    exportText += `Session ID: ${sessionId}\n`;
+    exportText += `Date: ${new Date(trialState.session.createdAt).toLocaleDateString()}\n`;
+    exportText += `Case Type: ${trialState.session.caseType}\n`;
+    exportText += `Witness: ${trialState.witness.name} - ${trialState.witness.role}\n\n`;
+    
+    exportText += `PERFORMANCE METRICS\n`;
+    exportText += `${'-'.repeat(50)}\n`;
+    exportText += `Overall Score: ${metrics.persuasiveness}/100\n`;
+    exportText += `Objections Caught: ${metrics.objectionsCaught}/${metrics.objectionsCaught + metrics.objectionsMissed}\n`;
+    exportText += `Objections Missed: ${metrics.objectionsMissed}\n`;
+    exportText += `Sustained: ${metrics.sustained}\n`;
+    exportText += `Overruled: ${metrics.overruled}\n`;
+    exportText += `Success Rate: ${metrics.sustained + metrics.overruled > 0 ? Math.round((metrics.sustained / (metrics.sustained + metrics.overruled)) * 100) : 0}%\n\n`;
+    
+    if (strengths.length > 0) {
+      exportText += `STRENGTHS\n`;
+      exportText += `${'-'.repeat(50)}\n`;
+      strengths.forEach((strength, i) => {
+        exportText += `${i + 1}. ${strength}\n`;
+      });
+      exportText += `\n`;
+    }
+    
+    if (weaknesses.length > 0) {
+      exportText += `AREAS FOR IMPROVEMENT\n`;
+      exportText += `${'-'.repeat(50)}\n`;
+      weaknesses.forEach((weakness, i) => {
+        exportText += `${i + 1}. ${weakness}\n`;
+      });
+      exportText += `\n`;
+    }
+    
+    if (tips.length > 0) {
+      exportText += `COACHING TIPS\n`;
+      exportText += `${'-'.repeat(50)}\n`;
+      tips.forEach((tip, i) => {
+        exportText += `${i + 1}. ${tip}\n`;
+      });
+      exportText += `\n`;
+    }
+    
+    exportText += `ANNOTATED TRANSCRIPT\n`;
+    exportText += `${'='.repeat(50)}\n\n`;
+    
+    trialState.transcript.forEach((entry) => {
+      const highlight = highlights.find(h => h.transcriptId === entry.id);
+      const annotation = highlight ? ` [${highlight.type.toUpperCase()}: ${highlight.reason}]` : '';
+      
+      if (entry.speaker === 'defense' || entry.speaker === 'prosecutor') {
+        exportText += `ATTORNEY Q: ${entry.content}${annotation}\n`;
+      } else if (entry.speaker === 'witness') {
+        exportText += `WITNESS A: ${entry.content}\n`;
+      } else if (entry.speaker === 'judge') {
+        exportText += `JUDGE: ${entry.content}\n`;
+      }
+      exportText += `\n`;
+    });
+    
+    const blob = new Blob([exportText], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `erin-ai-feedback-${sessionId}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handlePDFExport = () => {
+    window.print();
+  };
+
   useEffect(() => {
     if (sessionData) {
       initializeFromSession(sessionData);
@@ -191,11 +272,21 @@ export default function FeedbackPage() {
               <CardContent className="p-6">
                 <h3 className="text-lg font-semibold text-foreground mb-4">Export Results</h3>
                 <div className="space-y-2">
-                  <Button variant="outline" className="w-full justify-start" data-testid="export-pdf">
+                  <Button 
+                    variant="outline" 
+                    className="w-full justify-start" 
+                    onClick={handlePDFExport}
+                    data-testid="export-pdf"
+                  >
                     <FileDown className="w-4 h-4 mr-2" />
                     Download as PDF
                   </Button>
-                  <Button variant="outline" className="w-full justify-start" data-testid="export-text">
+                  <Button 
+                    variant="outline" 
+                    className="w-full justify-start" 
+                    onClick={generateTextExport}
+                    data-testid="export-text"
+                  >
                     <FileText className="w-4 h-4 mr-2" />
                     Save as Text
                   </Button>

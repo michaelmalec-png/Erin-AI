@@ -47,6 +47,13 @@ export const insertTrialSessionSchema = createInsertSchema(trialSessions).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+}).partial({
+  userId: true,
+  transcript: true,
+  feedback: true,
+  score: true,
+  skillRating: true,
+  status: true,
 });
 
 export const insertWitnessSchema = createInsertSchema(witnesses).omit({

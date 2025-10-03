@@ -40,22 +40,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Trial session routes
   app.post("/api/trial/create", async (req, res) => {
     try {
-      const sessionData = insertTrialSessionSchema.parse({
-        ...req.body,
-        userId: "mock-user-id", // In a real app, get from session
-      });
+      console.log("Received trial creation request:", req.body);
+      const sessionData = insertTrialSessionSchema.parse(req.body);
 
+      console.log("Validated session data:", sessionData);
       const session = await storage.createTrialSession(sessionData);
+      console.log("Created session:", session.id);
       
       // Initialize direct examination
       const directTranscript = await trialEngine.initializeDirectExamination(session.id);
+      console.log("Initialized direct examination");
       
       res.json({ 
         session,
         message: "Trial session created successfully" 
       });
     } catch (error) {
-      res.status(400).json({ message: "Failed to create trial session" });
+      console.error("Trial creation error:", error);
+      res.status(400).json({ message: "Failed to create trial session", error: error instanceof Error ? error.message : String(error) });
     }
   });
 
