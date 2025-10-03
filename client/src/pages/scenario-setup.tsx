@@ -107,9 +107,9 @@ export default function ScenarioSetupPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="Assault">Assault</SelectItem>
-                    <SelectItem value="Theft" disabled>Theft (Coming Soon)</SelectItem>
-                    <SelectItem value="Fraud" disabled>Fraud (Coming Soon)</SelectItem>
-                    <SelectItem value="Drug Possession" disabled>Drug Possession (Coming Soon)</SelectItem>
+                    <SelectItem value="Theft">Theft</SelectItem>
+                    <SelectItem value="Fraud">Fraud</SelectItem>
+                    <SelectItem value="Drug Possession">Drug Possession</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

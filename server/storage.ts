@@ -199,10 +199,10 @@ export class DbStorage implements IStorage {
 
   private async initializeWitnesses(): Promise<void> {
     try {
-      const existing = await db.select().from(witnesses).where(eq(witnesses.caseType, "Assault"));
+      const allWitnesses = await db.select().from(witnesses);
       
-      if (existing.length === 0) {
-        await db.insert(witnesses).values({
+      const witnessData = [
+        {
           name: "Sarah Mitchell",
           role: "Eyewitness to the incident",
           personality: ["confident", "slightly_evasive"],
@@ -218,7 +218,66 @@ export class DbStorage implements IStorage {
             previousStatement: "gave statement to police same night"
           },
           caseType: "Assault"
-        });
+        },
+        {
+          name: "Marcus Chen",
+          role: "Store owner and alleged victim",
+          personality: ["nervous", "detail_oriented"],
+          background: "I've owned Chen's Electronics for 12 years. I was working the closing shift when the theft occurred.",
+          facts: {
+            itemStolen: "iPhone 15 Pro Max valued at $1,199",
+            timeOfIncident: "approximately 9:45 PM on October 15th",
+            securityFootage: "captured defendant entering store",
+            witnessedDirectly: "saw defendant near display case",
+            priorThefts: "had 3 thefts in past 6 months",
+            identificationMethod: "reviewed security footage",
+            reportedWhen: "called police immediately",
+            storeLocation: "corner of 5th and Market Street"
+          },
+          caseType: "Theft"
+        },
+        {
+          name: "Dr. Patricia Rodriguez",
+          role: "Chief Financial Officer and alleged victim",
+          personality: ["professional", "analytical"],
+          background: "I served as CFO at TechVenture Inc. for 8 years before discovering the financial irregularities.",
+          facts: {
+            amountEmbezzled: "$2.4 million over 18-month period",
+            discoveryMethod: "routine quarterly audit",
+            falsifiedDocuments: "invoices from shell companies",
+            timeframe: "January 2023 through June 2024",
+            defendantPosition: "Senior Accounting Manager with full system access",
+            bankAccounts: "traced to offshore accounts in defendant's name",
+            documentationEvidence: "email correspondence and wire transfers",
+            internalControls: "defendant had override authority"
+          },
+          caseType: "Fraud"
+        },
+        {
+          name: "Officer James Rodriguez",
+          role: "Arresting police officer",
+          personality: ["by_the_book", "observant"],
+          background: "I've been a patrol officer for 7 years. I conducted a routine traffic stop that led to the arrest.",
+          facts: {
+            stopReason: "broken tail light on vehicle",
+            stopTime: "2:30 AM on Highway 101",
+            searchConsent: "defendant consented to vehicle search",
+            itemsFound: "127 grams of cocaine in center console",
+            packagingDescription: "in individual bags suggesting distribution",
+            additionalItems: "digital scale and $3,400 in small bills",
+            defendantStatement: "claimed he didn't know drugs were there",
+            vehicleOwnership: "registered to defendant",
+            priorRecord: "defendant had no prior arrests"
+          },
+          caseType: "Drug Possession"
+        }
+      ];
+
+      for (const witness of witnessData) {
+        const exists = allWitnesses.find(w => w.caseType === witness.caseType);
+        if (!exists) {
+          await db.insert(witnesses).values(witness);
+        }
       }
     } catch (error) {
       console.error("Failed to initialize witnesses:", error);
