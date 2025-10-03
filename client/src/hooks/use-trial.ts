@@ -107,7 +107,7 @@ export function useTrial(sessionId?: string) {
     initializeFromSession,
     sessionData,
     sessionLoading,
-    createSession: createSessionMutation.mutate,
+    createSession: (data: any, options?: any) => createSessionMutation.mutate(data, options),
     isCreatingSession: createSessionMutation.isPending,
     askQuestion: askQuestionMutation.mutate,
     isAskingQuestion: askQuestionMutation.isPending,

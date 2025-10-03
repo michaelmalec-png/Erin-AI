@@ -25,7 +25,18 @@ export default function ScenarioSetupPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    createSession(formData);
+    createSession(formData, {
+      onSuccess: (data: any) => {
+        setLocation(`/simulation/${data.session.id}`);
+      },
+      onError: () => {
+        toast({
+          title: "Error",
+          description: "Failed to create trial session",
+          variant: "destructive",
+        });
+      },
+    });
   };
 
   const handleDifficultySelect = (difficulty: string) => {

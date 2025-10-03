@@ -120,11 +120,15 @@
 }
 
 .highlight-strength {
-  @apply bg-success/20 px-1 py-0.5 rounded-sm;
+  background-color: hsl(var(--success) / 0.2);
+  padding: 0.125rem 0.25rem;
+  border-radius: 0.125rem;
 }
 
 .highlight-weakness {
-  @apply bg-destructive/20 px-1 py-0.5 rounded-sm;
+  background-color: hsl(var(--destructive) / 0.2);
+  padding: 0.125rem 0.25rem;
+  border-radius: 0.125rem;
 }
 
 /* Gradient backgrounds */

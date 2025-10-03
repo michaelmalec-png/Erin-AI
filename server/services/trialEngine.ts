@@ -146,7 +146,7 @@ export class TrialEngine {
       
       await storage.addTranscriptEntry(sessionId, prosecutorObjection);
       
-      const ruling = await evaluateObjection(question, shouldObject.grounds);
+      const ruling = await evaluateObjection(question, shouldObject.grounds || '');
       judgeRuling = {
         id: randomUUID(),
         speaker: 'judge',

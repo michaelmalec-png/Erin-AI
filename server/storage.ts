@@ -94,6 +94,7 @@ export class MemStorage implements IStorage {
     const now = new Date();
     const trialSession: TrialSession = {
       ...session,
+      userId: session.userId || null,
       id,
       transcript: [],
       feedback: null,
@@ -137,7 +138,12 @@ export class MemStorage implements IStorage {
 
   async createWitness(witness: InsertWitness): Promise<Witness> {
     const id = randomUUID();
-    const newWitness: Witness = { ...witness, id };
+    const newWitness: Witness = { 
+      ...witness, 
+      id,
+      personality: witness.personality || [],
+      facts: witness.facts || {}
+    };
     this.witnesses.set(id, newWitness);
     return newWitness;
   }
@@ -167,7 +173,7 @@ export class MemStorage implements IStorage {
     });
   }
 
-  private calculateSkillRating(metrics: PerformanceMetrics): string {
+  private calculateSkillRating(metrics: { persuasiveness: number }): string {
     const score = metrics.persuasiveness;
     if (score >= 90) return "Expert";
     if (score >= 70) return "Skilled";
