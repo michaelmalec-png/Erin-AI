@@ -88,13 +88,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log("Received trial creation request:", req.body);
       const sessionData = insertTrialSessionSchema.parse(req.body);
 
-      console.log("Validated session data:", sessionData);
-      const session = await storage.createTrialSession(sessionData);
+      // Ensure phase starts at 'direct'
+      const sessionWithPhase = { ...sessionData, phase: 'direct' };
+
+      console.log("Validated session data:", sessionWithPhase);
+      const session = await storage.createTrialSession(sessionWithPhase);
       console.log("Created session:", session.id);
       
-      // Initialize direct examination
-      const directTranscript = await trialEngine.initializeDirectExamination(session.id);
-      console.log("Initialized direct examination");
+      // Initialize direct examination (with error handling)
+      try {
+        await trialEngine.initializeDirectExamination(session.id);
+        console.log("Initialized direct examination with AI questions");
+      } catch (aiError) {
+        console.error("Failed to generate AI questions, using fallback:", aiError);
+        // Continue anyway - questions will be generated on first advance
+      }
       
       res.json({ 
         session,
@@ -134,7 +142,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Question handling
+  // Direct examination advancement
+  app.post("/api/trial/:sessionId/advance-direct", async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      const result = await trialEngine.advanceDirectExamination(sessionId);
+      
+      res.json({ 
+        success: true,
+        ...result
+      });
+    } catch (error) {
+      console.error("Advance direct exam error:", error);
+      res.status(500).json({ message: "Failed to advance direct examination" });
+    }
+  });
+
+  // Direct examination objection
+  app.post("/api/trial/:sessionId/direct-objection", async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      const { grounds, question } = req.body;
+
+      if (!grounds) {
+        return res.status(400).json({ message: "Objection grounds required" });
+      }
+
+      const ruling = await trialEngine.evaluateDirectObjection(sessionId, grounds, question);
+      
+      res.json({ 
+        success: true,
+        ...ruling
+      });
+    } catch (error) {
+      console.error("Direct objection error:", error);
+      res.status(500).json({ message: "Failed to process objection" });
+    }
+  });
+
+  // Question handling (Cross-examination)
   app.post("/api/trial/:sessionId/question", async (req, res) => {
     try {
       const { sessionId } = req.params;
@@ -146,10 +192,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         success: true, 
         entries: [
           result.questionEntry,
-          ...(result.prosecutorObjection ? [result.prosecutorObjection] : []),
-          ...(result.judgeRuling ? [result.judgeRuling] : []),
           result.witnessEntry
-        ].filter(Boolean)
+        ]
       });
     } catch (error) {
       res.status(500).json({ message: "Failed to process question" });

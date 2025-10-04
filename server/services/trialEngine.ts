@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { 
+  generateDirectExamQuestions,
   generateWitnessResponse, 
   evaluateObjection, 
   generateFeedback 
@@ -13,97 +14,113 @@ import {
 import { randomUUID } from "crypto";
 
 export class TrialEngine {
-  async initializeDirectExamination(sessionId: string): Promise<TranscriptEntry[]> {
-    const directExamination = [
-      {
-        id: randomUUID(),
-        speaker: 'prosecutor' as const,
-        content: "Ms. Mitchell, can you please state your name for the record?",
-        timestamp: new Date().toISOString(),
-      },
-      {
-        id: randomUUID(),
-        speaker: 'witness' as const,
-        content: "My name is Sarah Mitchell.",
-        timestamp: new Date().toISOString(),
-      },
-      {
-        id: randomUUID(),
-        speaker: 'prosecutor' as const,
-        content: "Ms. Mitchell, where were you on the evening of October 15th, 2023?",
-        timestamp: new Date().toISOString(),
-      },
-      {
-        id: randomUUID(),
-        speaker: 'witness' as const,
-        content: "I was walking home from work on Main Street, around 8:30 PM.",
-        timestamp: new Date().toISOString(),
-      },
-      {
-        id: randomUUID(),
-        speaker: 'prosecutor' as const,
-        content: "And isn't it true that you saw the defendant strike the victim with his fist?",
-        timestamp: new Date().toISOString(),
-        objectionable: true,
-        objectionGrounds: "leading",
-      },
-      {
-        id: randomUUID(),
-        speaker: 'defense' as const,
-        content: "Objection, Your Honor. Leading the witness.",
-        timestamp: new Date().toISOString(),
-      },
-      {
-        id: randomUUID(),
-        speaker: 'judge' as const,
-        content: "Sustained. Counselor, please rephrase.",
-        timestamp: new Date().toISOString(),
-        ruling: 'sustained' as const,
-      },
-      {
-        id: randomUUID(),
-        speaker: 'prosecutor' as const,
-        content: "What did you observe happening between the two individuals?",
-        timestamp: new Date().toISOString(),
-      },
-      {
-        id: randomUUID(),
-        speaker: 'witness' as const,
-        content: "I saw the defendant approach the victim and strike him in the face with a closed fist.",
-        timestamp: new Date().toISOString(),
-      },
-      {
-        id: randomUUID(),
-        speaker: 'prosecutor' as const,
-        content: "How far away were you when this occurred?",
-        timestamp: new Date().toISOString(),
-      },
-      {
-        id: randomUUID(),
-        speaker: 'witness' as const,
-        content: "I was approximately 15 feet away, with a clear line of sight.",
-        timestamp: new Date().toISOString(),
-      },
-      {
-        id: randomUUID(),
-        speaker: 'prosecutor' as const,
-        content: "Were you able to clearly identify the defendant as the person who struck the victim?",
-        timestamp: new Date().toISOString(),
-      },
-      {
-        id: randomUUID(),
-        speaker: 'witness' as const,
-        content: "Yes, I had a clear view. The street was well-lit, and I could see his face clearly.",
-        timestamp: new Date().toISOString(),
-      },
-    ];
+  async initializeDirectExamination(sessionId: string): Promise<string[]> {
+    const session = await storage.getTrialSession(sessionId);
+    if (!session) throw new Error("Trial session not found");
 
-    // Save all entries to the session
-    for (const entry of directExamination) {
-      await storage.addTranscriptEntry(sessionId, entry);
+    const witness = await storage.getWitnessByCase(session.caseType);
+    if (!witness) throw new Error("Witness not found");
+
+    const questions = await generateDirectExamQuestions(witness, session.caseType);
+    
+    await storage.updateTrialSession(sessionId, {
+      directExamQuestions: questions as any,
+      currentQuestionIndex: '0'
+    });
+
+    return questions;
+  }
+
+  async advanceDirectExamination(sessionId: string): Promise<{
+    prosecutorQuestion?: TranscriptEntry;
+    witnessAnswer?: TranscriptEntry;
+    isComplete: boolean;
+  }> {
+    const session = await storage.getTrialSession(sessionId);
+    if (!session) throw new Error("Trial session not found");
+
+    const witness = await storage.getWitnessByCase(session.caseType);
+    if (!witness) throw new Error("Witness not found");
+
+    let questions = Array.isArray(session.directExamQuestions) ? session.directExamQuestions as string[] : [];
+    
+    // If no questions generated yet, generate them now
+    if (questions.length === 0) {
+      console.log("No direct exam questions found, generating now...");
+      questions = await generateDirectExamQuestions(witness, session.caseType);
+      await storage.updateTrialSession(sessionId, {
+        directExamQuestions: questions as any,
+        currentQuestionIndex: '0'
+      });
     }
 
-    return directExamination;
+    const currentIndex = parseInt(session.currentQuestionIndex || '0');
+
+    if (currentIndex >= questions.length) {
+      await storage.updateTrialSession(sessionId, { phase: 'cross' });
+      return { isComplete: true };
+    }
+
+    const question = questions[currentIndex];
+    
+    const prosecutorQuestion: TranscriptEntry = {
+      id: randomUUID(),
+      speaker: 'prosecutor',
+      content: question,
+      timestamp: new Date().toISOString(),
+    };
+
+    await storage.addTranscriptEntry(sessionId, prosecutorQuestion);
+
+    const transcript = await storage.getTranscript(sessionId);
+    const context = transcript.slice(-5).map(e => `${e.speaker}: ${e.content}`);
+    const answer = await generateWitnessResponse(question, witness, context);
+
+    const witnessAnswer: TranscriptEntry = {
+      id: randomUUID(),
+      speaker: 'witness',
+      content: answer,
+      timestamp: new Date().toISOString(),
+    };
+
+    await storage.addTranscriptEntry(sessionId, witnessAnswer);
+
+    await storage.updateTrialSession(sessionId, {
+      currentQuestionIndex: (currentIndex + 1).toString()
+    });
+
+    return {
+      prosecutorQuestion,
+      witnessAnswer,
+      isComplete: false
+    };
+  }
+
+  async evaluateDirectObjection(sessionId: string, grounds: string, question: string): Promise<{
+    objectionEntry: TranscriptEntry;
+    judgeRuling: TranscriptEntry;
+  }> {
+    const objectionEntry: TranscriptEntry = {
+      id: randomUUID(),
+      speaker: 'defense',
+      content: `Objection, Your Honor. ${grounds}`,
+      timestamp: new Date().toISOString(),
+    };
+    
+    await storage.addTranscriptEntry(sessionId, objectionEntry);
+    
+    const ruling = await evaluateObjection(question, grounds);
+    const judgeRuling: TranscriptEntry = {
+      id: randomUUID(),
+      speaker: 'judge',
+      content: `${ruling.ruling.charAt(0).toUpperCase() + ruling.ruling.slice(1)}. ${ruling.reason}`,
+      timestamp: new Date().toISOString(),
+      ruling: ruling.ruling,
+    };
+    
+    await storage.addTranscriptEntry(sessionId, judgeRuling);
+    
+    return { objectionEntry, judgeRuling };
   }
 
   async processDefenseQuestion(
@@ -112,8 +129,6 @@ export class TrialEngine {
   ): Promise<{ 
     questionEntry: TranscriptEntry; 
     witnessEntry: TranscriptEntry;
-    prosecutorObjection?: TranscriptEntry;
-    judgeRuling?: TranscriptEntry;
   }> {
     const session = await storage.getTrialSession(sessionId);
     if (!session) throw new Error("Trial session not found");
@@ -130,46 +145,6 @@ export class TrialEngine {
     };
 
     await storage.addTranscriptEntry(sessionId, questionEntry);
-
-    // Check if prosecutor should object (random chance for objectionable questions)
-    let prosecutorObjection: TranscriptEntry | undefined;
-    let judgeRuling: TranscriptEntry | undefined;
-    
-    const shouldObject = this.shouldProsecutorObject(question);
-    if (shouldObject.shouldObject) {
-      prosecutorObjection = {
-        id: randomUUID(),
-        speaker: 'prosecutor',
-        content: `Objection, Your Honor. ${shouldObject.grounds}.`,
-        timestamp: new Date().toISOString(),
-      };
-      
-      await storage.addTranscriptEntry(sessionId, prosecutorObjection);
-      
-      const ruling = await evaluateObjection(question, shouldObject.grounds || '');
-      judgeRuling = {
-        id: randomUUID(),
-        speaker: 'judge',
-        content: `${ruling.ruling.charAt(0).toUpperCase() + ruling.ruling.slice(1)}. ${ruling.reason}`,
-        timestamp: new Date().toISOString(),
-        ruling: ruling.ruling,
-      };
-      
-      await storage.addTranscriptEntry(sessionId, judgeRuling);
-      
-      if (ruling.ruling === 'sustained') {
-        // If sustained, witness doesn't answer the original question
-        const witnessEntry: TranscriptEntry = {
-          id: randomUUID(),
-          speaker: 'witness',
-          content: "I'll wait for the attorney to rephrase the question.",
-          timestamp: new Date().toISOString(),
-        };
-        
-        await storage.addTranscriptEntry(sessionId, witnessEntry);
-        return { questionEntry, witnessEntry, prosecutorObjection, judgeRuling };
-      }
-    }
 
     // Generate witness response
     const transcript = await storage.getTranscript(sessionId);

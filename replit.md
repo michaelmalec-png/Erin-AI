@@ -6,7 +6,12 @@ Erin AI is a legal training simulation platform that allows users to practice co
 
 The platform currently supports:
 - Defense attorney role with four case types (Assault, Theft, Fraud, Drug Possession)
-- Interactive direct examination with start/stop control (user can pause prosecutor to object)
+- **Interactive direct examination** with timer-based Start/Stop controls
+  - Difficulty-based countdown timers (Easy: 10s, Moderate: 7s, Hard: 4s)
+  - Objection modal that pauses examination automatically
+  - AI-generated prosecutor questions (with fallback questions for offline use)
+  - Real-time transcript updates with prosecutor questions and witness answers
+  - Phase transitions from direct examination to cross-examination
 - Witness cross-examination with AI-generated responses
 - Real-time objection handling with judicial rulings
 - Detailed case backgrounds and witness statements
@@ -23,6 +28,20 @@ Preferred communication style: Simple, everyday language.
 **Development Approach:** Follow BMAD Method principles for planning and development.
 
 **Email Notifications:** User requested email notification when work is complete. Email integration was dismissed - future implementation will require API credentials or alternative notification method.
+
+## Recent Changes
+
+**October 4, 2025 - Interactive Direct Examination Feature Complete:**
+- Implemented timer-based direct examination with Start/Stop controls
+- Added difficulty-based countdown timers (Easy: 10s, Moderate: 7s, Hard: 4s)
+- Created objection modal that automatically pauses examination to prevent premature advancement
+- Integrated AI-generated prosecutor questions with comprehensive fallback system
+- Added phase transitions from 'direct' to 'cross' examination
+- Implemented real-time transcript updates for prosecutor questions and witness answers
+- Created 40 pre-written fallback questions (10 per case type) with objectionable questions included
+- Added keyword-based fallback witness response system for offline operation
+- Updated type system to include 'direct' and 'cross' phases
+- Tested end-to-end flow successfully
 
 ## System Architecture
 
@@ -44,18 +63,23 @@ Preferred communication style: Simple, everyday language.
 - Session-based architecture for trial progression
 
 **AI Integration**
-- OpenAI GPT-5 for witness response generation
+- OpenAI GPT-5 for witness response generation and prosecutor question generation
 - Structured prompts that maintain witness personality and factual consistency
 - AI-driven objection evaluation and judicial ruling simulation
 - Automated performance feedback generation
+- **Fallback system** for offline operation:
+  - 10 pre-written case-specific prosecutor questions per case type
+  - 2-3 objectionable leading questions included in each set
+  - Keyword-based witness response generation
+  - Works without OpenAI API access or during rate limits
 
 ### Data Models
 
 **Core Entities:**
-- Users: Basic authentication (currently mock implementation)
-- Trial Sessions: Stores jurisdiction, case type, role, difficulty, transcript, and feedback
-- Witnesses: Pre-configured characters with personality traits, background, and fact bases
-- Transcript Entries: Real-time recording of all courtroom dialogue with speaker roles
+- Users: Basic authentication with bcrypt password hashing
+- Trial Sessions: Stores jurisdiction, case type, role, difficulty, phase, transcript, directExamQuestions, currentQuestionIndex, and feedback
+- Witnesses: Pre-configured characters with personality traits, background, case background, witness statement, and fact bases
+- Transcript Entries: Real-time recording of all courtroom dialogue with speaker roles, objection metadata, and judge rulings
 - Feedback Data: Performance metrics, strengths, weaknesses, and improvement tips
 
 **Database Strategy:**
@@ -67,10 +91,17 @@ Preferred communication style: Simple, everyday language.
 ### Application Flow
 
 **Trial Simulation Workflow:**
-1. Login → Scenario Setup → Direct Examination → Cross Examination → Feedback → End Screen
-2. Pre-scripted direct examination with 5 prosecutor questions (1-2 objectionable)
+1. Login → Scenario Setup → **Interactive Direct Examination** → Cross Examination → Feedback → End Screen
+2. **Interactive direct examination** with timer-based controls:
+   - User clicks "Start Examination" to begin prosecutor questions
+   - 8-10 AI-generated questions (or fallback questions if API unavailable)
+   - Difficulty-based timer provides window to raise objections (Easy: 10s, Moderate: 7s, Hard: 4s)
+   - Timer auto-advances to next question when countdown expires
+   - User can pause examination, raise objections, or let timer advance
+   - Objection modal automatically pauses timer to prevent premature advancement
+   - Phase transitions to cross-examination after all questions complete
 3. User-driven cross-examination with AI-generated witness responses
-4. AI prosecutor can object to defense questions based on legal grounds
+4. User can raise objections during prosecutor's direct examination
 5. Judge AI evaluates objections and provides rulings with explanations
 6. Real-time transcript compilation for review and analysis
 

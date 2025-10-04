@@ -72,6 +72,50 @@ export function useTrial(sessionId?: string) {
     },
   });
 
+  // Advance direct examination
+  const advanceDirectMutation = useMutation({
+    mutationFn: async (sessionId: string) => {
+      const response = await apiRequest('POST', `/api/trial/${sessionId}/advance-direct`);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      if (data.isComplete) {
+        // Direct exam complete, transition to cross
+        setTrialState(prev => ({
+          ...prev,
+          currentPhase: 'cross'
+        }));
+      } else {
+        // Add prosecutor question and witness answer to transcript
+        // The effect will detect the prosecutor question even though witness answer is also present
+        setTrialState(prev => ({
+          ...prev,
+          transcript: [
+            ...prev.transcript, 
+            data.prosecutorQuestion, 
+            data.witnessAnswer
+          ].filter(Boolean)
+        }));
+      }
+      queryClient.invalidateQueries({ queryKey: ['/api/trial', sessionId] });
+    },
+  });
+
+  // Raise objection during direct examination
+  const directObjectionMutation = useMutation({
+    mutationFn: async ({ sessionId, grounds, question }: { sessionId: string; grounds: string; question: string }) => {
+      const response = await apiRequest('POST', `/api/trial/${sessionId}/direct-objection`, { grounds, question });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setTrialState(prev => ({
+        ...prev,
+        transcript: [...prev.transcript, data.objectionEntry, data.judgeRuling].filter(Boolean)
+      }));
+      queryClient.invalidateQueries({ queryKey: ['/api/trial', sessionId] });
+    },
+  });
+
   // Complete trial and get feedback
   const completeTrialMutation = useMutation({
     mutationFn: async (sessionId: string) => {
@@ -92,12 +136,16 @@ export function useTrial(sessionId?: string) {
   }, []);
 
   const initializeFromSession = useCallback((data: any) => {
+    const phase = data.session.phase === 'direct' ? 'direct' : 
+                  data.session.phase === 'cross' ? 'cross' : 
+                  data.session.status === 'completed' ? 'complete' : 'simulation';
+    
     setTrialState(prev => ({
       ...prev,
       session: data.session,
       witness: data.witness,
       transcript: data.transcript || [],
-      currentPhase: data.session.status === 'completed' ? 'complete' : 'simulation'
+      currentPhase: phase
     }));
   }, []);
 
@@ -109,6 +157,10 @@ export function useTrial(sessionId?: string) {
     sessionLoading,
     createSession: (data: any, options?: any) => createSessionMutation.mutate(data, options),
     isCreatingSession: createSessionMutation.isPending,
+    advanceDirect: advanceDirectMutation.mutate,
+    isAdvancingDirect: advanceDirectMutation.isPending,
+    raiseDirectObjection: directObjectionMutation.mutate,
+    isRaisingDirectObjection: directObjectionMutation.isPending,
     askQuestion: askQuestionMutation.mutate,
     isAskingQuestion: askQuestionMutation.isPending,
     raiseObjection: raiseObjectionMutation.mutate,

@@ -24,6 +24,8 @@ export const trialSessions = pgTable("trial_sessions", {
   phase: text("phase").notNull(),
   difficulty: text("difficulty").notNull(),
   transcript: jsonb("transcript").notNull().default('[]'),
+  directExamQuestions: jsonb("direct_exam_questions").default('[]'),
+  currentQuestionIndex: text("current_question_index").default('0'),
   feedback: jsonb("feedback"),
   score: text("score"),
   skillRating: text("skill_rating"),

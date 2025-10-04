@@ -1,9 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { Scale, User, AlertTriangle } from "lucide-react";
+import { Scale, User, AlertTriangle, Play, Pause } from "lucide-react";
 import { useTrial } from "@/hooks/use-trial";
 import { TranscriptLine } from "@/components/transcript-line";
 import { ObjectionModal } from "@/components/objection-modal";
@@ -14,12 +14,22 @@ export default function SimulationPage() {
   const [, setLocation] = useLocation();
   const [question, setQuestion] = useState("");
   const [showObjectionModal, setShowObjectionModal] = useState(false);
+  const [showDirectObjectionModal, setShowDirectObjectionModal] = useState(false);
+  const [currentProsecutorQuestion, setCurrentProsecutorQuestion] = useState("");
+  const [pendingWitnessAnswer, setPendingWitnessAnswer] = useState<any>(null);
+  const [isDirectExamRunning, setIsDirectExamRunning] = useState(false);
+  const [countdown, setCountdown] = useState(0);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
   
   const { 
     trialState, 
     sessionData, 
     sessionLoading, 
     initializeFromSession,
+    advanceDirect,
+    isAdvancingDirect,
+    raiseDirectObjection,
+    isRaisingDirectObjection,
     askQuestion, 
     isAskingQuestion,
     raiseObjection,
@@ -28,11 +38,104 @@ export default function SimulationPage() {
     isCompletingTrial
   } = useTrial(sessionId);
 
+  // Get timer duration based on difficulty
+  const getTimerDuration = () => {
+    if (!trialState.session) return 10;
+    switch (trialState.session.difficulty) {
+      case 'Easy': return 10;
+      case 'Moderate': return 7;
+      case 'Hard': return 4;
+      default: return 10;
+    }
+  };
+
   useEffect(() => {
     if (sessionData) {
       initializeFromSession(sessionData);
     }
   }, [sessionData, initializeFromSession]);
+
+  const handleAdvanceDirect = useCallback(() => {
+    if (!sessionId) return;
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+    setCountdown(0);
+    advanceDirect(sessionId);
+  }, [sessionId, advanceDirect]);
+
+  // Countdown timer effect
+  useEffect(() => {
+    if (countdown > 0 && isDirectExamRunning) {
+      timerRef.current = setTimeout(() => {
+        setCountdown(countdown - 1);
+      }, 1000);
+    } else if (countdown === 0 && isDirectExamRunning && currentProsecutorQuestion) {
+      // Timer expired, auto-advance
+      handleAdvanceDirect();
+    }
+    
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+    };
+  }, [countdown, isDirectExamRunning, currentProsecutorQuestion, handleAdvanceDirect]);
+
+  // Track the most recent prosecutor question for objections
+  useEffect(() => {
+    if (trialState.currentPhase !== 'direct' || !isDirectExamRunning) {
+      return;
+    }
+
+    // Find the last two entries to detect new question-answer pairs
+    const transcript = trialState.transcript;
+    if (transcript.length < 2) return;
+    
+    const lastEntry = transcript[transcript.length - 1];
+    const secondLastEntry = transcript[transcript.length - 2];
+
+    // When we get a new prosecutor-witness pair, the prosecutor question becomes active
+    if (secondLastEntry.speaker === 'prosecutor' && lastEntry.speaker === 'witness') {
+      // New Q&A pair arrived - activate the prosecutor question and start timer
+      if (currentProsecutorQuestion !== secondLastEntry.content) {
+        setCurrentProsecutorQuestion(secondLastEntry.content);
+        setCountdown(getTimerDuration());
+      }
+    }
+  }, [trialState.transcript, trialState.currentPhase, isDirectExamRunning, currentProsecutorQuestion]);
+
+  const handleStartDirectExam = () => {
+    if (!sessionId) return;
+    setIsDirectExamRunning(true);
+    advanceDirect(sessionId);
+  };
+
+  const handleStopDirectExam = () => {
+    setIsDirectExamRunning(false);
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+    setCountdown(0);
+  };
+
+  const handleOpenDirectObjectionModal = () => {
+    // Fully pause examination when opening objection modal
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+    setCountdown(0); // Clear the countdown
+    setIsDirectExamRunning(false); // Stop auto-advance
+    setShowDirectObjectionModal(true);
+  };
+
+  const handleDirectObjection = (grounds: ObjectionGrounds) => {
+    if (!sessionId || !currentProsecutorQuestion) return;
+    
+    raiseDirectObjection({ sessionId, grounds, question: currentProsecutorQuestion });
+    setShowDirectObjectionModal(false);
+    // Keep examination paused - user must click Start to continue
+  };
 
   const handleSubmitQuestion = (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,8 +216,22 @@ export default function SimulationPage() {
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">Step 2 of 3: Trial Simulation</span>
             <div className="flex items-center space-x-4">
-              <span className="text-primary font-medium">Direct Examination Complete</span>
-              <span className="text-foreground font-medium">→ Cross-Examination In Progress</span>
+              {trialState.currentPhase === 'direct' ? (
+                <>
+                  <span className="text-primary font-medium">→ Direct Examination In Progress</span>
+                  <span className="text-muted-foreground">Cross-Examination</span>
+                </>
+              ) : trialState.currentPhase === 'cross' ? (
+                <>
+                  <span className="text-foreground">✓ Direct Examination Complete</span>
+                  <span className="text-primary font-medium">→ Cross-Examination In Progress</span>
+                </>
+              ) : (
+                <>
+                  <span className="text-muted-foreground">Direct Examination</span>
+                  <span className="text-muted-foreground">Cross-Examination</span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -272,49 +389,115 @@ export default function SimulationPage() {
               </CardContent>
             </Card>
 
-            {/* Question Input Area */}
+            {/* Direct Examination or Cross-Examination Controls */}
             <Card>
               <CardContent className="p-6">
-                <h3 className="text-lg font-semibold text-foreground mb-4">Your Cross-Examination Question</h3>
-                
-                <form onSubmit={handleSubmitQuestion} className="space-y-4">
-                  <div>
-                    <Textarea
-                      value={question}
-                      onChange={(e) => setQuestion(e.target.value)}
-                      rows={3}
-                      className="resize-none"
-                      placeholder="Type your cross-examination question here..."
-                      data-testid="textarea-question"
-                    />
-                  </div>
+                {trialState.currentPhase === 'direct' ? (
+                  <>
+                    <h3 className="text-lg font-semibold text-foreground mb-4">Direct Examination Controls</h3>
+                    
+                    <div className="space-y-4">
+                      <div className="p-4 bg-muted/50 rounded-md">
+                        <p className="text-sm text-foreground mb-3">
+                          <strong>Instructions:</strong> Press "Start" to begin the prosecutor's direct examination. 
+                          You have {getTimerDuration()} seconds after each question to raise an objection before the witness answers.
+                        </p>
+                        
+                        {countdown > 0 && (
+                          <div className="mb-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-md">
+                            <p className="text-amber-600 font-semibold text-center text-lg">
+                              ⏱️ Time to Object: {countdown}s
+                            </p>
+                          </div>
+                        )}
+                      </div>
 
-                  <div className="flex items-center justify-between">
-                    <Button 
-                      type="button"
-                      variant="outline"
-                      className="border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                      onClick={() => setShowObjectionModal(true)}
-                      disabled={isRaisingObjection}
-                      data-testid="button-objection"
-                    >
-                      <AlertTriangle className="w-4 h-4 mr-2" />
-                      {isRaisingObjection ? 'Raising Objection...' : 'Raise Objection'}
-                    </Button>
+                      <div className="flex items-center justify-between">
+                        <Button 
+                          type="button"
+                          variant="outline"
+                          className="border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                          onClick={handleOpenDirectObjectionModal}
+                          disabled={!currentProsecutorQuestion || isRaisingDirectObjection}
+                          data-testid="button-direct-objection"
+                        >
+                          <AlertTriangle className="w-4 h-4 mr-2" />
+                          {isRaisingDirectObjection ? 'Raising Objection...' : 'Raise Objection'}
+                        </Button>
 
-                    <Button 
-                      type="submit"
-                      disabled={isAskingQuestion || !question.trim()}
-                      data-testid="button-ask-question"
-                    >
-                      {isAskingQuestion ? 'Asking...' : 'Ask Question →'}
-                    </Button>
-                  </div>
-                </form>
+                        {!isDirectExamRunning ? (
+                          <Button 
+                            onClick={handleStartDirectExam}
+                            disabled={isAdvancingDirect}
+                            className="bg-primary hover:bg-primary/90"
+                            data-testid="button-start-direct"
+                          >
+                            <Play className="w-4 h-4 mr-2" />
+                            {isAdvancingDirect ? 'Starting...' : 'Start Examination'}
+                          </Button>
+                        ) : (
+                          <Button 
+                            onClick={handleStopDirectExam}
+                            variant="outline"
+                            className="border-amber-500 text-amber-600 hover:bg-amber-500 hover:text-white"
+                            data-testid="button-stop-direct"
+                          >
+                            <Pause className="w-4 h-4 mr-2" />
+                            Pause Examination
+                          </Button>
+                        )}
+                      </div>
 
-                <div className="mt-4 p-3 bg-muted/50 rounded-md text-sm text-muted-foreground">
-                  <strong>Tip:</strong> Listen carefully to the witness's responses. Look for inconsistencies or opportunities to challenge their testimony. Remember to stay professional and avoid argumentative questioning.
-                </div>
+                      <div className="mt-4 p-3 bg-muted/50 rounded-md text-sm text-muted-foreground">
+                        <strong>Tip:</strong> Watch for leading questions, compound questions, or questions asking the witness to speculate. 
+                        These are common objectionable questions during direct examination.
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="text-lg font-semibold text-foreground mb-4">Your Cross-Examination Question</h3>
+                    
+                    <form onSubmit={handleSubmitQuestion} className="space-y-4">
+                      <div>
+                        <Textarea
+                          value={question}
+                          onChange={(e) => setQuestion(e.target.value)}
+                          rows={3}
+                          className="resize-none"
+                          placeholder="Type your cross-examination question here..."
+                          data-testid="textarea-question"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <Button 
+                          type="button"
+                          variant="outline"
+                          className="border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                          onClick={() => setShowObjectionModal(true)}
+                          disabled={isRaisingObjection}
+                          data-testid="button-objection"
+                        >
+                          <AlertTriangle className="w-4 h-4 mr-2" />
+                          {isRaisingObjection ? 'Raising Objection...' : 'Raise Objection'}
+                        </Button>
+
+                        <Button 
+                          type="submit"
+                          disabled={isAskingQuestion || !question.trim()}
+                          data-testid="button-ask-question"
+                        >
+                          {isAskingQuestion ? 'Asking...' : 'Ask Question →'}
+                        </Button>
+                      </div>
+                    </form>
+
+                    <div className="mt-4 p-3 bg-muted/50 rounded-md text-sm text-muted-foreground">
+                      <strong>Tip:</strong> Listen carefully to the witness's responses. Look for inconsistencies or opportunities to challenge their testimony. Remember to stay professional and avoid argumentative questioning.
+                    </div>
+                  </>
+                )}
               </CardContent>
             </Card>
 
@@ -340,11 +523,20 @@ export default function SimulationPage() {
         </div>
       </main>
 
+      {/* Cross-examination objection modal */}
       <ObjectionModal
         open={showObjectionModal}
         onClose={() => setShowObjectionModal(false)}
         onObjection={handleObjection}
         isLoading={isRaisingObjection}
+      />
+      
+      {/* Direct examination objection modal */}
+      <ObjectionModal
+        open={showDirectObjectionModal}
+        onClose={() => setShowDirectObjectionModal(false)}
+        onObjection={handleDirectObjection}
+        isLoading={isRaisingDirectObjection}
       />
     </div>
   );

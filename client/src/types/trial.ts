@@ -58,5 +58,5 @@ export interface TrialState {
   transcript: TranscriptEntry[];
   feedback: FeedbackData | null;
   isLoading: boolean;
-  currentPhase: 'setup' | 'simulation' | 'feedback' | 'complete';
+  currentPhase: 'setup' | 'direct' | 'cross' | 'simulation' | 'feedback' | 'complete';
 }
