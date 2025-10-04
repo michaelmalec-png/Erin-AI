@@ -5,8 +5,13 @@ import { z } from "zod";
 
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: text("email").notNull().unique(),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
+  fullName: text("full_name").notNull(),
+  organization: text("organization"),
+  barLicenseNumber: text("bar_license_number"),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
 export const trialSessions = pgTable("trial_sessions", {
@@ -38,9 +43,23 @@ export const witnesses = pgTable("witnesses", {
 });
 
 // Schemas
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const insertUserSchema = createInsertSchema(users).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const registerUserSchema = insertUserSchema.extend({
+  confirmPassword: z.string().min(8),
+  organization: z.string().optional(),
+  barLicenseNumber: z.string().optional(),
+}).refine((data) => data.password === data.confirmPassword, {
+  message: "Passwords don't match",
+  path: ["confirmPassword"],
+});
+
+export const loginUserSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
 });
 
 export const insertTrialSessionSchema = createInsertSchema(trialSessions).omit({
