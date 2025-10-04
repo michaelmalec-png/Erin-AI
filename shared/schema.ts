@@ -38,6 +38,8 @@ export const witnesses = pgTable("witnesses", {
   role: text("role").notNull(),
   personality: jsonb("personality").notNull().default('[]'),
   background: text("background").notNull(),
+  caseBackground: text("case_background").notNull(),
+  witnessStatement: text("witness_statement").notNull(),
   facts: jsonb("facts").notNull().default('{}'),
   caseType: text("case_type").notNull(),
 });
