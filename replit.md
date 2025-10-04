@@ -5,11 +5,14 @@
 Erin AI is a legal training simulation platform that allows users to practice courtroom skills through AI-powered trial scenarios. The application simulates witness examinations, objections, and judicial rulings to help legal professionals develop their litigation skills in a safe, educational environment.
 
 The platform currently supports:
-- Defense attorney role in assault cases (with placeholder support for other jurisdictions and case types)
+- Defense attorney role with four case types (Assault, Theft, Fraud, Drug Possession)
+- Interactive direct examination with start/stop control (user can pause prosecutor to object)
 - Witness cross-examination with AI-generated responses
 - Real-time objection handling with judicial rulings
+- Detailed case backgrounds and witness statements
 - Performance feedback and skill assessment
 - Full trial transcript recording and analysis
+- PDF/Text export of feedback reports
 
 ## User Preferences
 
