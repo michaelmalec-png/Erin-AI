@@ -155,6 +155,23 @@ export default function SimulationPage() {
               </CardContent>
             </Card>
 
+            {/* Case Background */}
+            {trialState.witness && (
+              <Card>
+                <CardContent className="p-6">
+                  <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center">
+                    <Scale className="w-5 h-5 mr-2 text-primary" />
+                    Case Background
+                  </h3>
+                  <div className="space-y-3 text-sm text-foreground leading-relaxed" data-testid="case-background">
+                    {(trialState.witness as any).caseBackground?.split('\n\n').map((paragraph: string, index: number) => (
+                      <p key={index}>{paragraph}</p>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             {/* Witness Profile */}
             {trialState.witness && (
               <Card>
@@ -194,8 +211,9 @@ export default function SimulationPage() {
                       </div>
                     </div>
                     <div className="pt-3 border-t border-border">
-                      <p className="text-sm text-muted-foreground italic" data-testid="witness-background">
-                        "{trialState.witness.background}"
+                      <span className="text-sm text-muted-foreground block mb-2">Witness Statement:</span>
+                      <p className="text-sm text-foreground italic leading-relaxed" data-testid="witness-statement">
+                        "{(trialState.witness as any).witnessStatement}"
                       </p>
                     </div>
                   </div>
