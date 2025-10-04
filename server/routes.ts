@@ -2,13 +2,9 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { trialEngine } from "./services/trialEngine";
-import { insertTrialSessionSchema } from "@shared/schema";
+import { insertTrialSessionSchema, registerUserSchema, loginUserSchema } from "@shared/schema";
 import { z } from "zod";
-
-const loginSchema = z.object({
-  username: z.string().min(1),
-  password: z.string().min(1),
-});
+import bcrypt from "bcryptjs";
 
 const questionSchema = z.object({
   question: z.string().min(1),
@@ -20,20 +16,69 @@ const objectionSchema = z.object({
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Auth routes
-  app.post("/api/auth/login", async (req, res) => {
+  app.post("/api/auth/register", async (req, res) => {
     try {
-      const { username, password } = loginSchema.parse(req.body);
+      const validatedData = registerUserSchema.parse(req.body);
       
-      // Simple mock authentication - any username/password works
-      if (!username || !password) {
-        return res.status(400).json({ message: "Username and password required" });
+      // Check if email already exists
+      const existingUserByEmail = await storage.getUserByEmail(validatedData.email);
+      if (existingUserByEmail) {
+        return res.status(400).json({ message: "Email already registered" });
       }
 
-      // In a real app, you'd verify credentials and create a session
-      const user = { id: "mock-user-id", username };
-      res.json({ user, message: "Login successful" });
+      // Check if username already exists
+      const existingUserByUsername = await storage.getUserByUsername(validatedData.username);
+      if (existingUserByUsername) {
+        return res.status(400).json({ message: "Username already taken" });
+      }
+
+      // Create user (password will be hashed in storage layer)
+      const { confirmPassword, ...userData } = validatedData;
+      const user = await storage.createUser(userData);
+      
+      // Return user without password
+      const { password, ...userWithoutPassword } = user;
+      res.json({ 
+        user: userWithoutPassword, 
+        message: "Account created successfully" 
+      });
     } catch (error) {
-      res.status(400).json({ message: "Invalid request data" });
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          message: "Validation failed", 
+          errors: error.errors 
+        });
+      }
+      console.error("Registration error:", error);
+      res.status(500).json({ message: "Failed to create account" });
+    }
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { email, password } = loginUserSchema.parse(req.body);
+      
+      // Find user by email
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        return res.status(401).json({ message: "Invalid email or password" });
+      }
+
+      // Verify password
+      const isPasswordValid = await bcrypt.compare(password, user.password);
+      if (!isPasswordValid) {
+        return res.status(401).json({ message: "Invalid email or password" });
+      }
+
+      // Return user without password
+      const { password: _, ...userWithoutPassword } = user;
+      res.json({ user: userWithoutPassword, message: "Login successful" });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid request data" });
+      }
+      console.error("Login error:", error);
+      res.status(500).json({ message: "Login failed" });
     }
   });
 
