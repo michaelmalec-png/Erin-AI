@@ -15,6 +15,12 @@ The platform currently supports:
 
 Preferred communication style: Simple, everyday language.
 
+**Contact:** michaelmalec@rmconsultantgroup.com
+
+**Development Approach:** Follow BMAD Method principles for planning and development.
+
+**Email Notifications:** User requested email notification when work is complete. Email integration was dismissed - future implementation will require API credentials or alternative notification method.
+
 ## System Architecture
 
 ### Technology Stack
