@@ -105,6 +105,8 @@ export class MemStorage implements IStorage {
       ...insertUser, 
       id,
       password: hashedPassword,
+      organization: insertUser.organization || null,
+      barLicenseNumber: insertUser.barLicenseNumber || null,
       createdAt: new Date(),
     };
     this.users.set(id, user);
