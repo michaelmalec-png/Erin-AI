@@ -70,8 +70,8 @@ export default function SimulationPage() {
       timerRef.current = setTimeout(() => {
         setCountdown(countdown - 1);
       }, 1000);
-    } else if (countdown === 0 && isDirectExamRunning && currentProsecutorQuestion) {
-      // Timer expired, auto-advance
+    } else if (countdown === 0 && isDirectExamRunning && currentProsecutorQuestion && !isAdvancingDirect) {
+      // Timer expired, auto-advance (only if not already advancing)
       handleAdvanceDirect();
     }
     
@@ -80,7 +80,7 @@ export default function SimulationPage() {
         clearTimeout(timerRef.current);
       }
     };
-  }, [countdown, isDirectExamRunning, currentProsecutorQuestion, handleAdvanceDirect]);
+  }, [countdown, isDirectExamRunning, currentProsecutorQuestion, isAdvancingDirect, handleAdvanceDirect]);
 
   // Track the most recent prosecutor question for objections
   useEffect(() => {
