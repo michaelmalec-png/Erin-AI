@@ -235,15 +235,32 @@ export class TrialEngine {
     if (!session) throw new Error("Trial session not found");
 
     const transcript = await storage.getTranscript(sessionId);
-    const metrics = this.calculateMetrics(transcript);
+    const objectionEvents = Array.isArray(session.objectionEvents) ? session.objectionEvents as ObjectionEvent[] : [];
+    const crossRubric = Array.isArray(session.crossRubric) ? session.crossRubric : [];
+    const flowMetrics = session.flowMetrics || { tempo: 0.7, clarity: 0.8 };
+
+    const scoredFeedback = scoreRun(objectionEvents, crossRubric, flowMetrics);
     
-    const aiAnalysis = await generateFeedback(transcript, metrics);
+    const objScore = {
+      tp: scoredFeedback.metrics?.tp || 0,
+      fp: scoredFeedback.metrics?.fp || 0,
+      fn: scoredFeedback.metrics?.fn || 0,
+      precision: scoredFeedback.metrics?.precision || null,
+      recall: scoredFeedback.metrics?.recall || null,
+      f1: scoredFeedback.metrics?.f1 || null,
+      avg_time_margin_sec: scoredFeedback.metrics?.avg_time_margin_sec || 0
+    };
+
+    const highlights = generateHighlights(objScore, objectionEvents);
+    
+    const aiAnalysis = await generateFeedback(transcript, scoredFeedback.metrics || {});
     
     const feedback: FeedbackData = {
-      metrics,
+      ...scoredFeedback,
       strengths: aiAnalysis.strengths,
       weaknesses: aiAnalysis.weaknesses,
       tips: aiAnalysis.tips,
+      highlights: highlights,
       legacy_highlights: aiAnalysis.highlights,
     };
 
