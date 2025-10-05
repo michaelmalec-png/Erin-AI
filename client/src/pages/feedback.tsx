@@ -129,7 +129,10 @@ export default function FeedbackPage() {
     );
   }
 
-  const { metrics, strengths, weaknesses, tips, highlights } = trialState.feedback;
+  const { metrics, strengths, weaknesses, tips, highlights, totals, pillars, legacy_highlights } = trialState.feedback;
+
+  const displayScore = totals?.score_100 ?? metrics?.persuasiveness ?? 0;
+  const displayGrade = totals?.grade ?? '';
 
   return (
     <div className="min-h-screen bg-background">
@@ -168,11 +171,16 @@ export default function FeedbackPage() {
           <div className="flex items-start justify-between">
             <div>
               <h1 className="text-3xl font-bold mb-2">Trial Performance Analysis</h1>
-              <p className="text-white/90">Your cross-examination has been evaluated. Review your performance below.</p>
+              <p className="text-white/90">Your examination has been evaluated. Review your performance below.</p>
             </div>
             <div className="text-right">
-              <div className="text-5xl font-bold mb-1" data-testid="overall-score">{metrics.persuasiveness}</div>
+              <div className="text-5xl font-bold mb-1" data-testid="overall-score">{displayScore}</div>
               <div className="text-sm text-white/80">Overall Score</div>
+              {displayGrade && (
+                <div className="mt-2 px-3 py-1 bg-white/20 rounded-full inline-block">
+                  <span className="text-sm font-semibold">{displayGrade}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -189,80 +197,95 @@ export default function FeedbackPage() {
                 </h3>
 
                 <div className="space-y-4">
-                  {/* Objections Caught */}
-                  <div className="p-4 bg-success/10 rounded-md border border-success/20">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-foreground">Objections Caught</span>
-                      <span className="text-2xl font-bold text-success" data-testid="objections-caught">
-                        {metrics.objectionsCaught}/{metrics.objectionsCaught + metrics.objectionsMissed}
-                      </span>
-                    </div>
-                    <Progress 
-                      value={(metrics.objectionsCaught / (metrics.objectionsCaught + metrics.objectionsMissed || 1)) * 100} 
-                      className="h-2 bg-success/20 [&>div]:bg-success"
-                    />
-                  </div>
+                  {/* Pillar Breakdown */}
+                  {pillars && (
+                    <>
+                      <div className="p-4 bg-primary/10 rounded-md border border-primary/20">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-sm font-medium text-foreground">Objections</span>
+                          <span className="text-2xl font-bold text-primary" data-testid="objections-score">
+                            {pillars.objections_60.toFixed(1)}/60
+                          </span>
+                        </div>
+                        <Progress 
+                          value={(pillars.objections_60 / 60) * 100} 
+                          className="h-2 bg-primary/20 [&>div]:bg-primary"
+                        />
+                      </div>
 
-                  {/* Objections Missed */}
-                  <div className="p-4 bg-destructive/10 rounded-md border border-destructive/20">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-foreground">Objections Missed</span>
-                      <span className="text-2xl font-bold text-destructive" data-testid="objections-missed">
-                        {metrics.objectionsMissed}
-                      </span>
-                    </div>
-                    {metrics.objectionsMissed > 0 && (
-                      <p className="text-xs text-muted-foreground mt-2">
-                        {metrics.objectionsMissed} objectionable question{metrics.objectionsMissed !== 1 ? 's' : ''} went unchallenged
-                      </p>
-                    )}
-                  </div>
+                      <div className="p-4 bg-accent/10 rounded-md border border-accent/20">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-sm font-medium text-foreground">Cross-Examination</span>
+                          <span className="text-2xl font-bold text-accent" data-testid="cross-score">
+                            {pillars.cross_30.toFixed(1)}/30
+                          </span>
+                        </div>
+                        <Progress 
+                          value={(pillars.cross_30 / 30) * 100} 
+                          className="h-2 bg-accent/20 [&>div]:bg-accent"
+                        />
+                      </div>
 
-                  {/* Sustained Objections */}
-                  <div className="p-4 bg-primary/10 rounded-md border border-primary/20">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-foreground">Sustained</span>
-                      <span className="text-2xl font-bold text-primary" data-testid="sustained-objections">
-                        {metrics.sustained}
-                      </span>
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {metrics.sustained + metrics.overruled > 0 
-                        ? `${Math.round((metrics.sustained / (metrics.sustained + metrics.overruled)) * 100)}% success rate`
-                        : 'No objections made'
-                      }
-                    </div>
-                  </div>
+                      <div className="p-4 bg-success/10 rounded-md border border-success/20">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-sm font-medium text-foreground">Flow</span>
+                          <span className="text-2xl font-bold text-success" data-testid="flow-score">
+                            {pillars.flow_10.toFixed(1)}/10
+                          </span>
+                        </div>
+                        <Progress 
+                          value={(pillars.flow_10 / 10) * 100} 
+                          className="h-2 bg-success/20 [&>div]:bg-success"
+                        />
+                      </div>
+                    </>
+                  )}
 
-                  {/* Overruled Objections */}
-                  <div className="p-4 bg-muted rounded-md border border-border">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-foreground">Overruled</span>
-                      <span className="text-2xl font-bold text-muted-foreground" data-testid="overruled-objections">
-                        {metrics.overruled}
-                      </span>
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {metrics.sustained + metrics.overruled > 0 
-                        ? `${Math.round((metrics.overruled / (metrics.sustained + metrics.overruled)) * 100)}% of objections`
-                        : 'No objections made'
-                      }
-                    </div>
-                  </div>
+                  {/* Performance Metrics */}
+                  {metrics && (
+                    <>
+                      {metrics.precision !== undefined && metrics.precision !== null && (
+                        <div className="p-4 bg-muted rounded-md border border-border">
+                          <div className="grid grid-cols-3 gap-2 text-center">
+                            <div>
+                              <div className="text-xs text-muted-foreground mb-1">Precision</div>
+                              <div className="text-lg font-bold" data-testid="precision-metric">
+                                {(metrics.precision * 100).toFixed(0)}%
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-xs text-muted-foreground mb-1">Recall</div>
+                              <div className="text-lg font-bold" data-testid="recall-metric">
+                                {metrics.recall !== null ? (metrics.recall * 100).toFixed(0) : 0}%
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-xs text-muted-foreground mb-1">F1</div>
+                              <div className="text-lg font-bold" data-testid="f1-metric">
+                                {metrics.f1 !== null ? (metrics.f1 * 100).toFixed(0) : 0}%
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
-                  {/* Persuasiveness Score */}
-                  <div className="p-4 bg-accent/10 rounded-md border border-accent/20">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-foreground">Persuasiveness</span>
-                      <span className="text-2xl font-bold text-accent" data-testid="persuasiveness-score">
-                        {metrics.persuasiveness}/100
-                      </span>
-                    </div>
-                    <Progress 
-                      value={metrics.persuasiveness} 
-                      className="h-2 bg-accent/20 [&>div]:bg-accent"
-                    />
-                  </div>
+                      {metrics.tp !== undefined && (
+                        <div className="p-4 bg-success/10 rounded-md border border-success/20">
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="text-sm font-medium text-foreground">Correct Objections</span>
+                            <span className="text-2xl font-bold text-success" data-testid="true-positives">
+                              {metrics.tp}
+                            </span>
+                          </div>
+                          {metrics.fp !== undefined && metrics.fp > 0 && (
+                            <p className="text-xs text-destructive mt-2">
+                              {metrics.fp} false positive{metrics.fp !== 1 ? 's' : ''} (unnecessary objections)
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -370,8 +393,56 @@ export default function FeedbackPage() {
                   </div>
                 )}
 
+                {/* Highlights - Wins and Areas to Fix */}
+                {highlights && (highlights.wins.length > 0 || highlights.fix_next.length > 0) && (
+                  <div className="border-t border-border pt-6 mb-6">
+                    <h3 className="text-lg font-semibold text-foreground mb-4">Performance Highlights</h3>
+                    
+                    {highlights.wins.length > 0 && (
+                      <div className="mb-4">
+                        <h4 className="text-sm font-semibold text-success mb-2 flex items-center">
+                          <CheckCircle className="w-4 h-4 mr-2" />
+                          Wins
+                        </h4>
+                        <ul className="space-y-2" data-testid="highlights-wins">
+                          {highlights.wins.map((win, index) => (
+                            <li key={index} className="flex items-start p-2 bg-success/5 rounded-md">
+                              <span className="text-success mr-2">✓</span>
+                              <div className="text-sm text-foreground">{win}</div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {highlights.fix_next.length > 0 && (
+                      <div className="mb-4">
+                        <h4 className="text-sm font-semibold text-destructive mb-2 flex items-center">
+                          <AlertCircle className="w-4 h-4 mr-2" />
+                          Fix Next Time
+                        </h4>
+                        <ul className="space-y-2" data-testid="highlights-fixnext">
+                          {highlights.fix_next.map((fix, index) => (
+                            <li key={index} className="flex items-start p-2 bg-destructive/5 rounded-md">
+                              <span className="text-destructive mr-2">→</span>
+                              <div className="text-sm text-foreground">{fix}</div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {highlights.drill && (
+                      <div className="p-4 bg-accent/10 rounded-md border-l-4 border-accent">
+                        <h4 className="text-sm font-semibold text-accent mb-2">Recommended Drill</h4>
+                        <div className="text-sm text-foreground" data-testid="highlights-drill">{highlights.drill}</div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Coaching Tips */}
-                {tips.length > 0 && (
+                {tips && tips.length > 0 && (
                   <div className="border-t border-border pt-6">
                     <h3 className="text-lg font-semibold text-accent mb-3 flex items-center">
                       <Lightbulb className="w-5 h-5 mr-2" />

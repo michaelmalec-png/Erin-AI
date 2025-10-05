@@ -7,6 +7,7 @@ export interface TrialSession {
   phase: string;
   difficulty: string;
   status: 'active' | 'completed';
+  createdAt?: Date | string;
 }
 
 export interface Witness {
@@ -36,14 +37,36 @@ export interface PerformanceMetrics {
   overruled: number;
   persuasiveness: number;
   totalQuestions: number;
+  tp?: number;
+  fp?: number;
+  fn?: number;
+  precision?: number | null;
+  recall?: number | null;
+  f1?: number | null;
+  avg_time_margin_sec?: number;
 }
 
 export interface FeedbackData {
-  metrics: PerformanceMetrics;
-  strengths: string[];
-  weaknesses: string[];
-  tips: string[];
-  highlights: Array<{
+  run_id?: string;
+  totals?: {
+    score_100: number;
+    grade: string;
+  };
+  pillars?: {
+    objections_60: number;
+    cross_30: number;
+    flow_10: number;
+  };
+  metrics?: PerformanceMetrics;
+  highlights?: {
+    wins: string[];
+    fix_next: string[];
+    drill: string;
+  };
+  strengths?: string[];
+  weaknesses?: string[];
+  tips?: string[];
+  legacy_highlights?: Array<{
     transcriptId: string;
     type: 'strength' | 'weakness';
     reason: string;
