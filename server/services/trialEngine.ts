@@ -220,7 +220,7 @@ export class TrialEngine {
       strengths: aiAnalysis.strengths,
       weaknesses: aiAnalysis.weaknesses,
       tips: aiAnalysis.tips,
-      highlights: aiAnalysis.highlights,
+      legacy_highlights: aiAnalysis.highlights,
     };
 
     await storage.saveFeedback(sessionId, feedback);

@@ -195,17 +195,20 @@ export class MemStorage implements IStorage {
 
   // Feedback methods
   async saveFeedback(sessionId: string, feedback: FeedbackData): Promise<void> {
+    const score = feedback.totals?.score_100 || feedback.metrics?.persuasiveness || 0;
+    const grade = feedback.totals?.grade || this.calculateSkillRating(score);
+    
     await this.updateTrialSession(sessionId, { 
       feedback,
-      score: feedback.metrics.persuasiveness.toString(),
-      skillRating: this.calculateSkillRating(feedback.metrics)
+      score: score.toString(),
+      skillRating: grade
     });
   }
 
-  private calculateSkillRating(metrics: { persuasiveness: number }): string {
-    const score = metrics.persuasiveness;
-    if (score >= 90) return "Expert";
+  private calculateSkillRating(score: number): string {
+    if (score >= 85) return "Expert";
     if (score >= 70) return "Skilled";
+    if (score >= 50) return "Developing";
     return "Novice";
   }
 }
@@ -404,17 +407,20 @@ export class DbStorage implements IStorage {
 
   // Feedback methods
   async saveFeedback(sessionId: string, feedback: FeedbackData): Promise<void> {
+    const score = feedback.totals?.score_100 || feedback.metrics?.persuasiveness || 0;
+    const grade = feedback.totals?.grade || this.calculateSkillRating(score);
+    
     await this.updateTrialSession(sessionId, { 
       feedback,
-      score: feedback.metrics.persuasiveness.toString(),
-      skillRating: this.calculateSkillRating(feedback.metrics)
+      score: score.toString(),
+      skillRating: grade
     });
   }
 
-  private calculateSkillRating(metrics: { persuasiveness: number }): string {
-    const score = metrics.persuasiveness;
-    if (score >= 90) return "Expert";
+  private calculateSkillRating(score: number): string {
+    if (score >= 85) return "Expert";
     if (score >= 70) return "Skilled";
+    if (score >= 50) return "Developing";
     return "Novice";
   }
 }
