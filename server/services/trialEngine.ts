@@ -1,6 +1,7 @@
 import { storage } from "../storage";
 import { 
   generateDirectExamQuestions,
+  generateObjectionEvents,
   generateWitnessResponse, 
   evaluateObjection, 
   generateFeedback 
@@ -8,10 +9,12 @@ import {
 import { 
   type TranscriptEntry, 
   type ObjectionGrounds, 
+  type ObjectionEvent,
   type PerformanceMetrics, 
   type FeedbackData 
 } from "@shared/schema";
 import { randomUUID } from "crypto";
+import { scoreRun, generateHighlights } from "./scoringService";
 
 export class TrialEngine {
   async initializeDirectExamination(sessionId: string): Promise<string[]> {
@@ -22,9 +25,11 @@ export class TrialEngine {
     if (!witness) throw new Error("Witness not found");
 
     const questions = await generateDirectExamQuestions(witness, session.caseType);
+    const objectionEvents = await generateObjectionEvents(questions, session.difficulty);
     
     await storage.updateTrialSession(sessionId, {
       directExamQuestions: questions as any,
+      objectionEvents: objectionEvents as any,
       currentQuestionIndex: '0'
     });
 
@@ -96,10 +101,13 @@ export class TrialEngine {
     };
   }
 
-  async evaluateDirectObjection(sessionId: string, grounds: string, question: string): Promise<{
+  async evaluateDirectObjection(sessionId: string, grounds: string, question: string, timeToObject?: number): Promise<{
     objectionEntry: TranscriptEntry;
     judgeRuling: TranscriptEntry;
   }> {
+    const session = await storage.getTrialSession(sessionId);
+    if (!session) throw new Error("Trial session not found");
+
     const objectionEntry: TranscriptEntry = {
       id: randomUUID(),
       speaker: 'defense',
@@ -119,6 +127,22 @@ export class TrialEngine {
     };
     
     await storage.addTranscriptEntry(sessionId, judgeRuling);
+
+    const objectionEvents = Array.isArray(session.objectionEvents) ? session.objectionEvents as ObjectionEvent[] : [];
+    const eventIndex = objectionEvents.findIndex(e => e.question === question);
+    
+    if (eventIndex !== -1) {
+      objectionEvents[eventIndex] = {
+        ...objectionEvents[eventIndex],
+        user_objected: true,
+        user_chosen_ground: grounds.toLowerCase(),
+        time_to_object_sec: timeToObject
+      };
+      
+      await storage.updateTrialSession(sessionId, {
+        objectionEvents: objectionEvents as any
+      });
+    }
     
     return { objectionEntry, judgeRuling };
   }

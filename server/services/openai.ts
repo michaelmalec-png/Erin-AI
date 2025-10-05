@@ -1,4 +1,6 @@
 import OpenAI from "openai";
+import type { ObjectionEvent } from "@shared/schema";
+import { randomUUID } from "crypto";
 
 // the newest OpenAI model is "gpt-5" which was released August 7, 2025. do not change this unless explicitly requested by the user
 const openai = new OpenAI({ 
@@ -244,6 +246,85 @@ Respond in JSON format:
       reason: 'Unable to evaluate objection at this time'
     };
   }
+}
+
+export async function evaluateQuestionForObjection(
+  question: string,
+  difficulty: string
+): Promise<{ is_objectionable: boolean; correct_grounds: string[]; ground_difficulty: number }> {
+  const prompt = `As a legal expert, evaluate this prosecutor's question during direct examination:
+
+Question: "${question}"
+
+Determine:
+1. Is this question objectionable under standard rules of evidence?
+2. If objectionable, what are ALL valid grounds for objection? (e.g., leading, compound, hearsay, relevance, argumentative, assumes_facts, etc.)
+3. Rate the difficulty of recognizing this objection (1.0 = easy/obvious, 1.5 = moderate, 2.0 = subtle/difficult)
+
+Respond in JSON format:
+{
+  "is_objectionable": true or false,
+  "correct_grounds": ["ground1", "ground2"],
+  "ground_difficulty": 1.0 to 2.0
+}`;
+
+  try {
+    const response = await openai.chat.completions.create({
+      model: "gpt-5",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+      max_completion_tokens: 200,
+    });
+
+    const result = JSON.parse(response.choices[0].message.content || '{}');
+    return {
+      is_objectionable: result.is_objectionable || false,
+      correct_grounds: result.correct_grounds || [],
+      ground_difficulty: result.ground_difficulty || 1.0
+    };
+  } catch (error) {
+    console.error('OpenAI API error evaluating question:', error);
+    const isLeading = question.toLowerCase().includes("didn't") || 
+                     question.toLowerCase().includes("correct?") ||
+                     question.toLowerCase().includes("right?");
+    return {
+      is_objectionable: isLeading,
+      correct_grounds: isLeading ? ["leading"] : [],
+      ground_difficulty: 1.0
+    };
+  }
+}
+
+export async function generateObjectionEvents(
+  questions: string[],
+  difficulty: string
+): Promise<ObjectionEvent[]> {
+  const difficultyTimeLimits: Record<string, number> = {
+    'Easy': 10,
+    'Moderate': 7,
+    'Hard': 4
+  };
+
+  const timeLimit = difficultyTimeLimits[difficulty] || 10;
+  const events: ObjectionEvent[] = [];
+
+  for (const question of questions) {
+    const evaluation = await evaluateQuestionForObjection(question, difficulty);
+    
+    events.push({
+      question_id: randomUUID(),
+      phase: 'direct',
+      question,
+      is_objectionable: evaluation.is_objectionable,
+      correct_grounds: evaluation.correct_grounds,
+      user_objected: false,
+      time_limit_sec: timeLimit,
+      ground_difficulty: evaluation.ground_difficulty,
+      penalty_weight: 1.0
+    });
+  }
+
+  return events;
 }
 
 export async function generateFeedback(

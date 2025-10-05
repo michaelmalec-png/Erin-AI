@@ -162,13 +162,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/trial/:sessionId/direct-objection", async (req, res) => {
     try {
       const { sessionId } = req.params;
-      const { grounds, question } = req.body;
+      const { grounds, question, timeToObject } = req.body;
 
       if (!grounds) {
         return res.status(400).json({ message: "Objection grounds required" });
       }
 
-      const ruling = await trialEngine.evaluateDirectObjection(sessionId, grounds, question);
+      const ruling = await trialEngine.evaluateDirectObjection(sessionId, grounds, question, timeToObject);
       
       res.json({ 
         success: true,
