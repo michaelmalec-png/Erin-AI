@@ -107,11 +107,38 @@ export type TranscriptEntry = {
   ruling?: 'sustained' | 'overruled';
 };
 
-export type ObjectionGrounds = 'hearsay' | 'leading' | 'relevance' | 'argumentative' | 'compound';
+export type ObjectionGrounds = 'hearsay' | 'leading' | 'relevance' | 'argumentative' | 'compound' | 
+  'asked_and_answered' | 'lack_of_foundation' | 'best_evidence' | '403_prejudice' | 
+  'waste_of_time' | 'badgering' | 'assumes_facts';
 
 export type TrialPhase = 'direct' | 'cross';
 
 export type WitnessPersonality = 'confident' | 'evasive' | 'emotional';
+
+export type ObjectionEvent = {
+  question_id: string;
+  phase: 'direct' | 'cross';
+  question: string;
+  is_objectionable: boolean;
+  correct_grounds: string[];
+  user_objected: boolean;
+  user_chosen_ground?: string;
+  time_to_object_sec?: number;
+  time_limit_sec: number;
+  ground_difficulty: number;
+  penalty_weight: number;
+};
+
+export type CrossRubricEntry = {
+  structure: number;
+  control: number;
+  hygiene: number;
+};
+
+export type FlowMetrics = {
+  tempo: number;
+  clarity: number;
+};
 
 export type PerformanceMetrics = {
   objectionsCaught: number;
@@ -120,14 +147,36 @@ export type PerformanceMetrics = {
   overruled: number;
   persuasiveness: number;
   totalQuestions: number;
+  tp?: number;
+  fp?: number;
+  fn?: number;
+  precision?: number | null;
+  recall?: number | null;
+  f1?: number | null;
+  avg_time_margin_sec?: number;
 };
 
 export type FeedbackData = {
-  metrics: PerformanceMetrics;
-  strengths: string[];
-  weaknesses: string[];
-  tips: string[];
-  highlights: Array<{
+  run_id?: string;
+  totals?: {
+    score_100: number;
+    grade: string;
+  };
+  pillars?: {
+    objections_60: number;
+    cross_30: number;
+    flow_10: number;
+  };
+  metrics?: PerformanceMetrics;
+  highlights?: {
+    wins: string[];
+    fix_next: string[];
+    drill: string;
+  };
+  strengths?: string[];
+  weaknesses?: string[];
+  tips?: string[];
+  legacy_highlights?: Array<{
     transcriptId: string;
     type: 'strength' | 'weakness';
     reason: string;
