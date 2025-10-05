@@ -124,6 +124,8 @@ export class MemStorage implements IStorage {
       userId: session.userId || null,
       id,
       transcript: [],
+      directExamQuestions: [],
+      currentQuestionIndex: '0',
       feedback: null,
       score: null,
       skillRating: null,

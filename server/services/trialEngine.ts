@@ -165,9 +165,7 @@ export class TrialEngine {
 
     return { 
       questionEntry, 
-      witnessEntry, 
-      prosecutorObjection, 
-      judgeRuling 
+      witnessEntry
     };
   }
 
