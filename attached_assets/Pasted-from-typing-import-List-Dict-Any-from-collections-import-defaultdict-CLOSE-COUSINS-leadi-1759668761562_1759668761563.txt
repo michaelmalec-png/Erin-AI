@@ -1,0 +1,113 @@
+from typing import List, Dict, Any
+from collections import defaultdict
+
+CLOSE_COUSINS = {
+    "leading": {"compound", "asked_and_answered"},
+    "hearsay": {"lack_of_foundation", "best_evidence"},
+    "relevance": {"403_prejudice", "waste_of_time"},
+    "argumentative": {"badgering", "assumes_facts"},
+    "compound": {"leading"},
+    "lack_of_foundation": {"hearsay"},
+}
+
+def ground_credit(chosen: str, correct: List[str]) -> float:
+    if chosen in correct:
+        return 1.0
+    for g in correct:
+        if chosen in CLOSE_COUSINS.get(g, set()):
+            return 0.6
+    return 0.0
+
+def score_objections(script_events: List[Dict[str, Any]],
+                     user_log: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    raw_points = 0.0
+    max_points = 0.0
+    tp = fp = fn = 0
+    fp_streak = 0
+    fp_penalty = 0.0
+
+    for e in script_events:
+        if e["phase"] != "direct":
+            continue
+        qid = e["question_id"]
+        u = user_log.get(qid, {"objected": False})
+        limit = e["time_limit_sec"]
+        weight = e.get("penalty_weight", 1.0)
+        diff = float(e.get("ground_difficulty", 1.0))
+
+        # max points for normalization assumes exact match and perfect timing
+        max_points += 1.0 * 1.0 * 1.0 * diff * weight
+
+        if e["is_objectionable"]:
+            if u.get("objected") and u.get("time_to_object_sec", 1e9) <= limit:
+                tp += 1
+                tm = max(0.0, limit - u["time_to_object_sec"])
+                timing_factor = 0.5 + 0.5 * min(1.0, tm / limit)
+                gcredit = ground_credit(u.get("chosen_ground", ""), e["correct_grounds"])
+                raw_points += 1.0 * gcredit * timing_factor * diff * weight
+                fp_streak = 0
+            else:
+                fn += 1
+                fp_streak = 0
+        else:
+            if u.get("objected"):
+                fp += 1
+                fp_streak += 1
+                raw_pen = 0.4 * weight
+                if fp_streak > 1:
+                    raw_pen += 0.2  # extra sting for repeated FP
+                fp_penalty += raw_pen
+
+    precision = tp / (tp + fp) if (tp + fp) else None
+    recall = tp / (tp + fn) if (tp + fn) else None
+    f1 = (2 * precision * recall / (precision + recall)) if (precision is not None and recall is not None and precision + recall > 0) else None
+
+    raw_points = max(0.0, raw_points - fp_penalty)
+    objections_60 = 60.0 * (raw_points / max_points) if max_points > 0 else 0.0
+
+    return {
+        "points": objections_60,
+        "tp": tp, "fp": fp, "fn": fn,
+        "precision": precision, "recall": recall, "f1": f1
+    }
+
+def score_cross(cross_rubric: List[Dict[str, float]]) -> float:
+    # each item has structure, control, hygiene in 0..1
+    if not cross_rubric:
+        return 0.0
+    per = [(0.4*r["structure"] + 0.4*r["control"] + 0.2*r["hygiene"]) for r in cross_rubric]
+    return 30.0 * (sum(per) / len(per))
+
+def score_flow(tempo: float, clarity: float) -> float:
+    tempo = max(0.0, min(1.0, tempo))
+    clarity = max(0.0, min(1.0, clarity))
+    return 10.0 * (0.6*tempo + 0.4*clarity)
+
+def final_grade(total: float) -> str:
+    if total >= 85: return "Expert"
+    if total >= 70: return "Skilled"
+    if total >= 50: return "Developing"
+    return "Novice"
+
+def score_run(script_events, user_events, cross_rubric, tempo, clarity):
+    # user_events is a list -> map by question_id
+    user_log = {e["question_id"]: e["user"] for e in user_events}
+    obj = score_objections(script_events, user_log)
+    cross = score_cross(cross_rubric)
+    flow = score_flow(tempo, clarity)
+
+    total = obj["points"] + cross + flow
+    grade = final_grade(total)
+
+    return {
+        "totals": {"score_100": round(total, 1), "grade": grade},
+        "pillars": {
+            "objections_60": round(obj["points"], 1),
+            "cross_30": round(cross, 1),
+            "flow_10": round(flow, 1)
+        },
+        "metrics": {
+            "tp": obj["tp"], "fp": obj["fp"], "fn": obj["fn"],
+            "precision": obj["precision"], "recall": obj["recall"], "f1": obj["f1"]
+        }
+    }
